@@ -143,14 +143,20 @@ export default function ImageModal({
   // otherwise open with a blank panel sitting next to the image.
   const hasDetailsPanel = Boolean(panelDescription) || isShop;
 
-  // The image is capped rather than stretched, so its box is exactly the
-  // rendered picture and the modal ends at the bottom edge of the photo
-  // instead of padding it out to the full viewport height. The reserve covers
-  // the header and the column's own padding, plus anything sharing the column.
+  // Image posts show the picture edge to edge under the header. The frame is
+  // sized from the picture's own proportions, so none of the card's background
+  // shows around it. Until it loads, 3:2 is a fair guess for a photo.
+  const hasFlushImage = !(isNowPlaying || isProject || isBio) && Boolean(displayedImage);
+  const isImageOnly = hasFlushImage && !hasDetailsPanel;
+  const [imageRatio, setImageRatio] = useState<number | null>(null);
+
+  // Everything sharing the modal's height with the image: the header, then the
+  // gallery strip and audio player when there are any.
   const reservedHeightPx =
-    128 +
+    88 +
     (galleryImages.length > 1 ? 88 : 0) +
-    (isAudio && contentUrl ? 70 : 0);
+    (isAudio && contentUrl ? 78 : 0);
+  const imageWidthCss = `calc((90vh - ${reservedHeightPx}px) * ${imageRatio ?? 1.5})`;
 
   const isImageUrl = (value?: string | null) => {
     if (!value) return false;
@@ -324,11 +330,18 @@ export default function ImageModal({
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             transition={{ duration: 0.4, ease: "easeOut" }}
           >
-            <div className={`bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl pointer-events-auto ${hasDetailsPanel ? 'max-w-6xl' : 'max-w-4xl'}`}>
+            <div
+              className={`flex flex-col bg-white/10 backdrop-blur-md rounded-2xl w-full overflow-hidden shadow-2xl pointer-events-auto ${isImageOnly
+                // A long caption can wrap the header, so leave it some room past 90vh.
+                ? 'max-h-[calc(100dvh-2rem)]'
+                : `max-h-[90vh] border border-white/20 ${hasDetailsPanel ? 'max-w-6xl' : 'max-w-4xl'}`
+                }`}
+              style={isImageOnly ? { maxWidth: `clamp(20rem, ${imageWidthCss}, 56rem)` } : undefined}
+            >
               {/* Header */}
-              <div className="flex items-center justify-between gap-4 p-6 border-b border-white/20">
+              <div className={`flex shrink-0 items-center justify-between gap-4 p-6 ${hasFlushImage ? '' : 'border-b border-white/20'}`}>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-                  <h2 className="text-2xl font-bold text-white">{title}</h2>
+                  <h2 className="min-w-0 text-2xl font-bold text-white [overflow-wrap:anywhere]">{title}</h2>
                   {inlineDescription && (
                     <p className="text-base font-light italic text-white/50 leading-snug">
                       {inlineDescription}
@@ -441,20 +454,27 @@ export default function ImageModal({
                   </div>
                 </div>
               ) : (
-                <div className={`flex flex-col max-h-[calc(90vh-80px)] ${hasDetailsPanel ? 'lg:flex-row' : ''}`}>
-                  <div className={`p-6 space-y-4 ${hasDetailsPanel ? 'lg:w-1/2' : 'w-full'}`}>
-                    {!(isProject || isBio) && displayedImage && (
-                      <div className="relative cursor-pointer flex items-center justify-center" onClick={handleImageClick}>
-                        <img
-                          src={displayedImage}
-                          alt={title}
-                          style={{ '--image-max-h': `calc(90vh - ${reservedHeightPx}px)` } as React.CSSProperties}
-                          className="w-full h-auto max-h-[60vh] object-contain rounded-xl transition-transform duration-300 hover:scale-102 lg:max-h-[var(--image-max-h)]"
-                        />
-                      </div>
+                <div className={`flex flex-col min-h-0 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${hasDetailsPanel ? 'lg:flex-row lg:overflow-hidden' : ''}`}>
+                  <div
+                    className={`w-full shrink-0 ${hasDetailsPanel ? (hasFlushImage ? 'lg:w-[min(50%,var(--image-w))]' : 'lg:w-1/2') : ''}`}
+                    style={{ '--image-w': imageWidthCss } as React.CSSProperties}
+                  >
+                    {hasFlushImage && (
+                      <img
+                        src={displayedImage}
+                        alt={title}
+                        onClick={handleImageClick}
+                        onLoad={(e) => {
+                          const { naturalWidth, naturalHeight } = e.currentTarget;
+                          if (naturalWidth && naturalHeight) setImageRatio(naturalWidth / naturalHeight);
+                        }}
+                        // Holds the space while loading; the real proportions win after.
+                        style={{ aspectRatio: imageRatio ? undefined : 1.5 }}
+                        className="block w-full h-auto cursor-pointer"
+                      />
                     )}
                     {galleryImages.length > 1 && (
-                      <div className="flex gap-2 overflow-x-auto pt-1 pb-1">
+                      <div className="flex gap-2 overflow-x-auto p-3">
                         {galleryImages.map((url, index) => (
                           <button
                             key={`${url}-${index}`}
@@ -469,19 +489,21 @@ export default function ImageModal({
                       </div>
                     )}
                     {isAudio && contentUrl && (
-                      <audio
-                        controls
-                        autoPlay
-                        src={contentUrl}
-                        className="w-full"
-                      >
-                        Your browser does not support the audio element.
-                      </audio>
+                      <div className="p-3">
+                        <audio
+                          controls
+                          autoPlay
+                          src={contentUrl}
+                          className="block w-full"
+                        >
+                          Your browser does not support the audio element.
+                        </audio>
+                      </div>
                     )}
                   </div>
 
                   {hasDetailsPanel && (
-                    <div className="lg:w-1/2 p-6 border-t lg:border-t-0 lg:border-l border-white/20 overflow-y-auto">
+                    <div className="shrink-0 lg:shrink lg:flex-1 lg:min-w-0 p-6 border-t lg:border-t-0 lg:border-l border-white/20 lg:overflow-y-auto">
                       <div className="space-y-6">
                         {panelDescription && (
                           <p className="text-white/80 leading-relaxed whitespace-pre-wrap italic">{panelDescription}</p>
