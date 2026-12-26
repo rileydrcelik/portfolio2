@@ -178,6 +178,11 @@ const findNoteTileShape = (post: Post): TileShape => {
   return 'major-portrait';
 };
 
+// Bio has no public page. In a feed across all sections only its embeds (notes
+// and the now-playing card) appear; its other posts are left to the admin.
+const isHiddenFromMixedFeed = (post: Post) =>
+  post.category === 'bio' && post.post_type !== 'note' && post.post_type !== 'now_playing';
+
 // Function to convert Post objects to FeedItem objects (with image dimensions)
 const convertPostsToFeedItems = async (posts: Post[]): Promise<FeedItem[]> => {
   // Load all image dimensions in parallel for performance
@@ -513,7 +518,7 @@ export default function Feed({ directory, activeAlbum = 'all', category, useData
           }
 
           const posts = await getPosts(params);
-          items = await convertPostsToFeedItems(posts);
+          items = await convertPostsToFeedItems(category ? posts : posts.filter(post => !isHiddenFromMixedFeed(post)));
           if (gen !== requestGenRef.current) return;
           console.log('✅ Feed items loaded from database:', items.length, 'items');
 
@@ -563,7 +568,7 @@ export default function Feed({ directory, activeAlbum = 'all', category, useData
       }
 
       const posts = await getPosts(params);
-      const newItems = await convertPostsToFeedItems(posts);
+      const newItems = await convertPostsToFeedItems(category ? posts : posts.filter(post => !isHiddenFromMixedFeed(post)));
       // The album/category changed while this page was in flight
       if (gen !== requestGenRef.current) return;
       offsetRef.current += posts.length;

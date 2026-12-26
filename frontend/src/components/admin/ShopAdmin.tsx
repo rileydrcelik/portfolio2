@@ -55,7 +55,7 @@ export default function ShopAdmin() {
   }, [token, showClosed, reloadKey]);
 
   if (loading) return <Shell><p className="text-white/60">Checking sign-in…</p></Shell>;
-  if (!user || !token) return <Shell><p className="text-white/60">Sign in as admin (Settings) to see the shop.</p></Shell>;
+  if (!user || !token) return <Shell><p className="text-white/60">Sign in as admin (at /login) to see the shop.</p></Shell>;
 
   const openCount = offers?.filter((o) => o.status === 'new').length ?? 0;
 

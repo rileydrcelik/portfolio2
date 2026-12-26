@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
         rules: {
             userAgent: '*',
             allow: '/',
-            disallow: ['/admin/', '/settings/', '/api/'],
+            disallow: ['/admin/', '/login', '/api/'],
         },
         sitemap: 'https://rileydrcelik.com/sitemap.xml',
     }
