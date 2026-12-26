@@ -26,7 +26,8 @@ export default async function PostModalPage({ params }: PostPageProps) {
     notFound();
   }
 
-  const fallback = `/${config.slug}/${albumSlug}`;
+  // Bio has no public section to fall back to.
+  const fallback = config.slug === 'bio' ? '/' : `/${config.slug}/${albumSlug}`;
 
   return (
     <PostModalClient post={{ ...post, description: post.description || '' }} fallbackHref={fallback} />

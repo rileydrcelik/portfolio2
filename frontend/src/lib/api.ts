@@ -181,6 +181,29 @@ export async function getPosts(params?: {
   return response.json();
 }
 
+/** A section's album order as set by the admin; null when none is saved. */
+export async function getAlbumOrder(category: string): Promise<string[] | null> {
+  const response = await fetch(`${API_URL}/api/albums/order/${encodeURIComponent(category)}`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch album order');
+  }
+  return (await response.json()).albums;
+}
+
+/** Returns whether it was saved: false when the account isn't the admin's. */
+export async function saveAlbumOrder(category: string, albums: string[], authToken: string): Promise<boolean> {
+  const response = await fetch(`${API_URL}/api/albums/order/${encodeURIComponent(category)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify({ albums }),
+  });
+  if (response.status === 401 || response.status === 403) return false;
+  if (!response.ok) {
+    throw new Error(apiErrorMessage(await response.json().catch(() => null), 'Failed to save album order'));
+  }
+  return true;
+}
+
 export async function getPost(id: string): Promise<Post> {
   const response = await fetch(`${POSTS_ENDPOINT}${id}`);
   if (!response.ok) {

@@ -15,16 +15,42 @@ export interface InstagramDetailsValue {
   hashtags: string[];
 }
 
-export function instagramDetailsValue(post?: Partial<InstagramDetails> | null): InstagramDetailsValue {
+/** The post's saved hashtags or, when it has none, the defaults plus its albums. */
+export function instagramDetailsValue(
+  post?: Partial<InstagramDetails> | null,
+  albums: string[] = [],
+): InstagramDetailsValue {
   const hashtags = post?.instagram_hashtags ?? [];
-  return {
-    hashtags: hashtags.length ? hashtags : DEFAULT_INSTAGRAM_HASHTAGS,
-  };
+  if (hashtags.length) return { hashtags };
+  return withAlbumHashtags({ hashtags: DEFAULT_INSTAGRAM_HASHTAGS }, { add: albums });
 }
 
 /** Instagram ends a hashtag at the first character that isn't a letter, digit or underscore. */
 function cleanHashtag(tag: string): string {
   return tag.replace(/[^\p{L}\p{N}_]/gu, '');
+}
+
+// Albums that say nothing about the photo.
+const UNTAGGED_ALBUMS = ['etc'];
+
+/**
+ * Photo albums are mostly places, so picking one tags the post with its name
+ * and unpicking it takes the tag off again. The defaults are never taken off.
+ */
+export function withAlbumHashtags(
+  value: InstagramDetailsValue,
+  { add = [], remove = [] }: { add?: string[]; remove?: string[] },
+): InstagramDetailsValue {
+  const key = (tag: string) => cleanHashtag(tag).toLowerCase();
+  const defaults = DEFAULT_INSTAGRAM_HASHTAGS.map(key);
+  const removed = remove.map(key).filter((tag) => !defaults.includes(tag));
+  const hashtags = value.hashtags.filter((tag) => !removed.includes(key(tag)));
+  for (const album of add) {
+    const tag = cleanHashtag(album);
+    if (!tag || UNTAGGED_ALBUMS.includes(key(album)) || hashtags.length >= MAX_HASHTAGS) continue;
+    if (!hashtags.some((existing) => key(existing) === key(tag))) hashtags.push(tag);
+  }
+  return { ...value, hashtags };
 }
 
 /** The details as a post create/update payload. */

@@ -36,8 +36,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-black">
-      {/* Splash Section - extends to cover sidebar area on desktop */}
-      <div className="relative w-full md:-ml-16 md:w-[calc(100%+4rem)]">
+      <div className="relative w-full">
         <SplashSection />
       </div>
 

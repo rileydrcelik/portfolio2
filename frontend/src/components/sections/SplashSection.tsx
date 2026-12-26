@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ChevronDownIcon, HomeIcon, UserIcon, PaintBrushIcon, CameraIcon, MusicalNoteIcon, CodeBracketIcon, ShoppingBagIcon, Cog6ToothIcon } from '@heroicons/react/24/outline';
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { ChevronDownIcon, HomeIcon, PaintBrushIcon, CameraIcon, MusicalNoteIcon, CodeBracketIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Tooltip } from '@chakra-ui/react';
@@ -140,17 +140,36 @@ export default function SplashSection() {
   const fadeEnd = windowHeight * 1.0; // Fully faded at end of viewport
   const fadeOut = windowHeight > 0 ? Math.max(0, Math.min(1, (fadeEnd - scrollY) / (fadeEnd - fadeStart))) : 1;
 
-  // Sidebar animation reversal - starts at 0% and goes faster than scroll
-  const sidebarSpeedMultiplier = 1.75; // Makes it reverse 1.75x faster than scroll
-  const effectiveScrollY = scrollY * sidebarSpeedMultiplier;
-  const sidebarFadeEnd = windowHeight * 1.0;
-  const sidebarFadeOut = windowHeight > 0 ? Math.max(0, Math.min(1, (sidebarFadeEnd - effectiveScrollY) / sidebarFadeEnd)) : 1;
+  // Sidebar collapse, 0 (open) to 1 (closed) over the first 70% of the splash.
+  // Eased at both ends, and sprung so it glides after the scroll position
+  // instead of jumping with every wheel tick.
+  const reduceMotion = useReducedMotion();
+  const { scrollY: scrollPosition } = useScroll();
+  const collapseTarget = useTransform(scrollPosition, (y) => {
+    if (typeof window === 'undefined') return 0;
+    const t = Math.max(0, Math.min(1, y / (window.innerHeight * 0.7)));
+    return t * t * (3 - 2 * t);
+  });
+  const collapseSpring = useSpring(collapseTarget, { stiffness: 120, damping: 22, restDelta: 0.001 });
+  const collapse = reduceMotion ? collapseTarget : collapseSpring;
+  const sidebarOpacity = useTransform(collapse, [0, 1], [1, 0]);
+  const topSidebarY = useTransform(collapse, [0, 1], [0, 240]);
+  const bottomSidebarY = useTransform(collapse, [0, 1], [0, -96]);
 
   // Title opacity: fade in on mount, then fade out on scroll
   const titleOpacity = titleVisible ? fadeOut : 0;
 
   // Scroll indicator fades out faster - starts fading immediately on scroll
   const scrollIndicatorOpacity = windowHeight > 0 ? Math.max(0, Math.min(1, (windowHeight * 0.3 - scrollY) / (windowHeight * 0.3))) : 1;
+
+  const scrollPastSplash = () => {
+    if (!splashRef.current) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({
+      top: window.scrollY + splashRef.current.getBoundingClientRect().bottom,
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  };
 
   // Fallback: If image url is set but loaded state is stuck false for too long, force it.
   // This handles cases where onLoadingComplete might have missed or race conditions.
@@ -169,7 +188,7 @@ export default function SplashSection() {
   useEffect(() => {
     // 1. Check cache first for instant load
     // We try to verify if there's a stored date
-    const cachedDate = localStorage.getItem('splash_last_updated');
+    const cachedDate = localStorage.getItem('splash_last_updated_mdy');
     if (cachedDate) {
       setLastUpdated(cachedDate);
     }
@@ -181,13 +200,13 @@ export default function SplashSection() {
         if (posts.length > 0) {
           const dateObj = new Date(posts[0].updated_at || posts[0].date);
           const formattedDate = dateObj.toLocaleDateString('en-US', {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric'
+            month: '2-digit',
+            day: '2-digit',
+            year: '2-digit'
           });
 
           setLastUpdated(formattedDate);
-          localStorage.setItem('splash_last_updated', formattedDate);
+          localStorage.setItem('splash_last_updated_mdy', formattedDate);
         }
       } catch (error) {
         console.error('[SplashSection] Failed to fetch last updated:', error);
@@ -199,7 +218,7 @@ export default function SplashSection() {
 
   return (
     <>
-      {/* Last Updated Text */}
+      {/* Date of the last update */}
       <div
         className="absolute left-6 top-6 z-40 pointer-events-none"
         style={{
@@ -208,11 +227,13 @@ export default function SplashSection() {
         }}
       >
         <p className="text-[10px] text-white/40 tracking-[0.2em] font-medium">
-          last updated: {lastUpdated ? lastUpdated.toLowerCase() : 'loading...'}
+          {lastUpdated && `updated: ${lastUpdated}`}
         </p>
       </div>
 
-      {/* Top Splash Sidebar - first 4 icons */}
+      {/* No backdrop blur on these: under the fading parents browsers apply it
+          only some of the time, so it flashed on load and then dropped out. */}
+      {/* Top Splash Sidebar - first 3 icons */}
       <div
         className="absolute left-0 top-0 h-full w-full pointer-events-none z-50"
         style={{
@@ -222,22 +243,20 @@ export default function SplashSection() {
         }}
       >
         <motion.div
-          className="absolute left-4 top-[calc(50%-18rem)] w-16 backdrop-blur-sm text-white rounded-t-2xl pointer-events-auto"
-          style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.175)',
-            background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.175) 0%, rgba(255, 255, 255, 0) 100%)'
-          }}
-          initial={{ y: 288, opacity: 0 }}
-          animate={{
-            y: 288 * (1 - sidebarFadeOut),
-            opacity: sidebarFadeOut
-          }}
-          transition={{
-            duration: scrollY > 0 ? 0 : 1.2,
-            ease: scrollY > 0 ? "linear" : [0.04, 0.62, 0.23, 0.98]
-          }}
+          className="absolute left-4 top-[calc(50%-15rem)] w-16"
+          initial={{ y: 240, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 1.2, ease: [0.04, 0.62, 0.23, 0.98] }}
         >
-          <div className="flex flex-col items-center px-2 pb-4 pt-6 pointer-events-auto" style={{ gap: '1.5rem' }}>
+          <motion.div
+            className="flex flex-col items-center px-2 pb-4 pt-6 text-white rounded-t-2xl pointer-events-auto"
+            style={{
+              gap: '1.5rem',
+              background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.175) 0%, rgba(255, 255, 255, 0) 100%)',
+              y: topSidebarY,
+              opacity: sidebarOpacity
+            }}
+          >
             <Tooltip
               placement="right"
               hasArrow={false}
@@ -247,16 +266,6 @@ export default function SplashSection() {
               label={<GlassTooltipLabel text="Home" />}
             >
               <Link href="/"><HomeIcon className="w-6 h-6 text-white/70 hover:text-white transition-colors cursor-pointer" /></Link>
-            </Tooltip>
-            <Tooltip
-              placement="right"
-              hasArrow={false}
-              offset={[0, 20]}
-              bg="transparent"
-              p={0}
-              label={<GlassTooltipLabel text="Bio" />}
-            >
-              <Link href="/about"><UserIcon className="w-6 h-6 text-white/70 hover:text-white transition-colors cursor-pointer" /></Link>
             </Tooltip>
             <Tooltip
               placement="right"
@@ -278,11 +287,11 @@ export default function SplashSection() {
             >
               <Link href="/photo"><CameraIcon className="w-6 h-6 text-white/70 hover:text-white transition-colors cursor-pointer" /></Link>
             </Tooltip>
-          </div>
+          </motion.div>
         </motion.div>
       </div>
 
-      {/* Bottom Splash Sidebar - last 4 icons */}
+      {/* Bottom Splash Sidebar - last 3 icons */}
       <div
         className="absolute left-0 top-0 h-full w-full pointer-events-none z-50"
         style={{
@@ -292,23 +301,20 @@ export default function SplashSection() {
         }}
       >
         <motion.div
-          className="absolute left-4 top-[calc(50%+6rem)] w-16 backdrop-blur-sm text-white rounded-b-2xl pointer-events-auto"
-          style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.175)',
-            background: 'linear-gradient(0deg, rgba(255, 255, 255, 0.175) 0%, rgba(255, 255, 255, 0) 100%)'
-          }}
+          className="absolute left-4 top-[calc(50%+6rem)] w-16"
           initial={{ y: -96, opacity: 0 }}
-          animate={{
-            y: -96 * (1 - sidebarFadeOut),
-            opacity: sidebarFadeOut
-          }}
-          transition={{
-            duration: scrollY > 0 ? 0 : 1.2,
-            delay: scrollY > 0 ? 0 : 0.1,
-            ease: scrollY > 0 ? "linear" : [0.04, 0.62, 0.23, 0.98]
-          }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 1.2, delay: 0.1, ease: [0.04, 0.62, 0.23, 0.98] }}
         >
-          <div className="flex flex-col items-center px-2 pt-4 pb-6 pointer-events-auto" style={{ gap: '1.5rem' }}>
+          <motion.div
+            className="flex flex-col items-center px-2 pt-4 pb-6 text-white rounded-b-2xl pointer-events-auto"
+            style={{
+              gap: '1.5rem',
+              background: 'linear-gradient(0deg, rgba(255, 255, 255, 0.175) 0%, rgba(255, 255, 255, 0) 100%)',
+              y: bottomSidebarY,
+              opacity: sidebarOpacity
+            }}
+          >
             <Tooltip
               placement="right"
               hasArrow={false}
@@ -339,17 +345,7 @@ export default function SplashSection() {
             >
               <Link href="/shop"><ShoppingBagIcon className="w-6 h-6 text-white/70 hover:text-white transition-colors cursor-pointer" /></Link>
             </Tooltip>
-            <Tooltip
-              placement="right"
-              hasArrow={false}
-              offset={[0, 20]}
-              bg="transparent"
-              p={0}
-              label={<GlassTooltipLabel text="Settings" />}
-            >
-              <Link href="/settings"><Cog6ToothIcon className="w-6 h-6 text-white/70 hover:text-white transition-colors cursor-pointer" /></Link>
-            </Tooltip>
-          </div>
+          </motion.div>
         </motion.div>
       </div>
 
@@ -406,6 +402,9 @@ export default function SplashSection() {
           {/* Gradient Overlay for better text readability */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/60 pointer-events-none" />
 
+          {/* Left gradient so the sidebar, date and title read over bright images */}
+          <div className="absolute inset-y-0 left-0 w-3/5 md:w-2/5 bg-gradient-to-r from-black/50 via-black/20 to-transparent pointer-events-none" />
+
           {/* Bottom fade-out gradient for smooth transition */}
           <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-black via-black/50 to-transparent pointer-events-none" />
         </div>
@@ -447,13 +446,17 @@ export default function SplashSection() {
           </div>
         </div>
 
-        {/* Scroll Indicator */}
-        <motion.div
-          className="fixed bottom-16 left-1/2 transform -translate-x-1/2 z-20 flex flex-col items-center pointer-events-auto"
+        {/* Scroll Indicator - jumps past the splash. Hidden once faded out, so
+            it can't catch clicks meant for the feed underneath. */}
+        <motion.button
+          type="button"
+          aria-label="Scroll down"
+          onClick={scrollPastSplash}
+          className="fixed bottom-16 left-1/2 transform -translate-x-1/2 z-20 flex flex-col items-center pointer-events-auto cursor-pointer"
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: scrollIndicatorOpacity, y: 0 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
-          style={{ willChange: 'opacity' }}
+          style={{ willChange: 'opacity', visibility: scrollIndicatorOpacity > 0 ? 'visible' : 'hidden' }}
         >
           <span className="text-white text-sm font-medium mb-2 select-none">scroll</span>
           <motion.div
@@ -464,7 +467,7 @@ export default function SplashSection() {
             <ChevronDownIcon className="w-6 h-6 text-white" />
             <ChevronDownIcon className="w-6 h-6 text-white -mt-4" />
           </motion.div>
-        </motion.div>
+        </motion.button>
       </div >
     </>
   );

@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, text
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import Annotated, List, Optional
+from pydantic import BaseModel, Field
 from app.database import get_db
 from app.models.album import Album
+from app.models.album_order import AlbumOrder
 from app.models.post import Post
 from app.schemas.album import AlbumCreate, AlbumUpdate, AlbumResponse
 import re
@@ -18,6 +19,28 @@ def slugify(text: str) -> str:
     text = re.sub(r'[^\w\s-]', '', text)
     text = re.sub(r'[-\s]+', '-', text)
     return text
+
+class AlbumOrderBody(BaseModel):
+    albums: List[Annotated[str, Field(max_length=100)]] = Field(max_length=500)
+
+@router.get("/order/{category}")
+def get_album_order(category: str, db: Session = Depends(get_db)):
+    """The saved album order of a section; null when none was saved."""
+    row = db.get(AlbumOrder, category)
+    return {"albums": row.albums if row else None}
+
+@router.put("/order/{category}")
+def set_album_order(
+    category: Annotated[str, Path(max_length=50)],
+    body: AlbumOrderBody,
+    db: Session = Depends(get_db),
+    current_user=Depends(verify_firebase_token),
+):
+    """Save a section's album order, for every visitor. Admin only."""
+    albums = list(dict.fromkeys(body.albums))
+    db.merge(AlbumOrder(category=category, albums=albums))
+    db.commit()
+    return {"albums": albums}
 
 @router.get("/", response_model=List[AlbumResponse])
 async def get_albums(

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, FileUp } from 'lucide-react';
 import { type InstagramDetails, type PostCreate, updatePost, getAlbumsByCategory, uploadImage, publishPostToInstagram } from '@/lib/api';
-import InstagramDetailsFields, { instagramDetailsPayload, instagramDetailsValue } from './InstagramDetailsFields';
+import InstagramDetailsFields, { instagramDetailsPayload, instagramDetailsValue, withAlbumHashtags } from './InstagramDetailsFields';
 import MarkdownEditor from './MarkdownEditor';
 import { useAuth } from '@/providers/AuthProvider';
 import ShopListingFields, { shopListingError, shopListingPayload, type ShopListingValue } from '@/components/ecommerce/ShopListingFields';
@@ -69,7 +69,9 @@ export default function EditPostModal({
     const [instagramMediaId, setInstagramMediaId] = useState(post.instagramMediaId ?? null);
     const [isPostingToInstagram, setIsPostingToInstagram] = useState(false);
     const [instagramError, setInstagramError] = useState<string | null>(null);
-    const [instagramDetails, setInstagramDetails] = useState(() => instagramDetailsValue(post.instagramDetails));
+    const [instagramDetails, setInstagramDetails] = useState(
+        () => instagramDetailsValue(post.instagramDetails, [post.album, ...(post.crossPostAlbums ?? [])])
+    );
 
     // How a shop post is sold. Posts from before meetup items were Printify.
     const [shopListing, setShopListing] = useState<ShopListingValue>({
@@ -386,6 +388,8 @@ const [articleContent, setArticleContent] = useState(post.contentUrl || '');
                                                                 type="checkbox"
                                                                 checked={isSelected || false}
                                                                 onChange={(e) => {
+                                                                    const change = e.target.checked ? { add: [opt] } : { remove: [opt] };
+                                                                    setInstagramDetails(prev => withAlbumHashtags(prev, change));
                                                                     if (e.target.checked) {
                                                                         if (!formData.album) {
                                                                             setFormData(prev => ({ ...prev, album: opt }));

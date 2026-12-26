@@ -1,3 +1,4 @@
+import AdminOnly from '@/components/admin/AdminOnly';
 import SectionWithFeed from '@/components/sections/SectionWithFeed';
 import { dbCategory, getCategoryConfig } from '@/lib/categories';
 import { notFound } from 'next/navigation';
@@ -21,7 +22,7 @@ export default async function AlbumPage({ params }: AlbumPageProps) {
 
   const albumSlug = decodeURIComponent(album);
 
-  return (
+  const section = (
     <SectionWithFeed
       title={config.title}
       directory={config.directory}
@@ -31,4 +32,6 @@ export default async function AlbumPage({ params }: AlbumPageProps) {
       initialAlbum={albumSlug}
     />
   );
+
+  return config.slug === 'bio' ? <AdminOnly>{section}</AdminOnly> : section;
 }
