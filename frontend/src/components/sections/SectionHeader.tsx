@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, Reorder } from 'framer-motion';
 import Link from 'next/link';
@@ -11,6 +11,11 @@ interface Album {
   count: number;
 }
 
+// Every entry in the album row, "all" and "favorites" included. The underline is
+// always there, just transparent when inactive, so selecting one moves nothing.
+const albumLinkClass = (isActive: boolean) =>
+  `block shrink-0 whitespace-nowrap text-white hover:text-gray-300 transition-colors pb-1 border-b-2 ${isActive ? 'border-white' : 'border-transparent'}`;
+
 interface SectionHeaderProps {
   title: string;
   totalCount: number;
@@ -18,6 +23,8 @@ interface SectionHeaderProps {
   activeAlbum: string;
   onAlbumChange: (albumId: string) => void;
   onAlbumsReorder?: (albums: Album[]) => void;
+  /** The drag ended: the order last given to onAlbumsReorder is final. */
+  onAlbumsReorderEnd?: () => void;
   canReorder?: boolean;
   categorySlug?: string;
 }
@@ -29,11 +36,37 @@ export default function SectionHeader({
   activeAlbum,
   onAlbumChange,
   onAlbumsReorder,
+  onAlbumsReorderEnd,
   canReorder = false,
   categorySlug,
 }: SectionHeaderProps) {
   const isDragging = useRef(false);
   const router = useRouter();
+
+  // Which ends of the album row have more to scroll to; those ends fade out.
+  const albumRowRef = useRef<HTMLDivElement | null>(null);
+  const [moreLeft, setMoreLeft] = useState(false);
+  const [moreRight, setMoreRight] = useState(false);
+
+  useEffect(() => {
+    const row = albumRowRef.current;
+    if (!row) return;
+    const update = () => {
+      setMoreLeft(row.scrollLeft > 1);
+      setMoreRight(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+    };
+    // The row resizes with the window, its children as the albums load.
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    Array.from(row.children).forEach((child) => observer.observe(child));
+    row.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener('scroll', update);
+    };
+  }, [albums]);
+
+  const albumRowMask = `linear-gradient(to right, ${moreLeft ? 'transparent' : 'black'}, black 5rem, black calc(100% - 5rem), ${moreRight ? 'transparent' : 'black'})`;
 
   // Separate favorites from draggable albums
   const favoritesAlbum = albums.find(a => a.id === 'favorites');
@@ -59,7 +92,7 @@ export default function SectionHeader({
 
   return (
     <div className="pl-4 pr-4 py-8 bg-black">
-      <div className="max-w-6xl">
+      <div>
         {/* Main Title */}
         <div className="flex items-center gap-4 mb-4">
           <h1 className="text-4xl text-white">
@@ -83,9 +116,11 @@ export default function SectionHeader({
           </h1>
         </div>
 
-        {/* Album Filter Links */}
+        {/* Album Filter Links - runs to both edges of the page */}
         <motion.div
-          className="flex items-center gap-4 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+          ref={albumRowRef}
+          style={{ maskImage: albumRowMask, WebkitMaskImage: albumRowMask }}
+          className="-mx-4 px-4 flex items-center gap-4 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
@@ -95,14 +130,15 @@ export default function SectionHeader({
             <Link
               href={`/${categorySlug}`}
               onClick={() => onAlbumChange('all')}
-              className={`shrink-0 whitespace-nowrap text-white hover:text-gray-300 transition-colors pb-1 ${activeAlbum === 'all' ? 'border-b-2 border-white' : ''}`}
+              draggable={false}
+              className={albumLinkClass(activeAlbum === 'all')}
             >
               all
             </Link>
           ) : (
             <button
               onClick={() => onAlbumChange('all')}
-              className={`shrink-0 whitespace-nowrap text-white hover:text-gray-300 transition-colors pb-1 ${activeAlbum === 'all' ? 'border-b-2 border-white' : ''}`}
+              className={albumLinkClass(activeAlbum === 'all')}
             >
               all
             </button>
@@ -111,11 +147,12 @@ export default function SectionHeader({
           {/* "favorites" - not draggable */}
           {favoritesAlbum && (() => {
             const isActive = activeAlbum === 'favorites';
-            const cls = `shrink-0 whitespace-nowrap text-white hover:text-gray-300 transition-colors pb-1 ${isActive ? 'border-b-2 border-white' : ''}`;
+            const cls = albumLinkClass(isActive);
             return categorySlug ? (
               <Link
                 href={`/${categorySlug}/favorites`}
                 onClick={() => onAlbumChange('favorites')}
+                draggable={false}
                 className={cls}
               >
                 favorites
@@ -138,7 +175,7 @@ export default function SectionHeader({
             {draggableAlbums.map((album) => {
               const displayName = formatName(album.name) || formatName(album.id) || album.id || '';
               const isActive = activeAlbum === album.id;
-              const commonClass = `shrink-0 whitespace-nowrap text-white hover:text-gray-300 transition-colors pb-1 ${isActive ? 'border-b-2 border-white' : ''}`;
+              const commonClass = albumLinkClass(isActive);
               return (
                 <Reorder.Item
                   key={album.id}
@@ -148,7 +185,7 @@ export default function SectionHeader({
                   style={canReorder ? { touchAction: 'none', userSelect: 'none' } : undefined}
                   whileDrag={{ scale: 1.1, opacity: 0.8 }}
                   onDragStart={() => { isDragging.current = true; }}
-                  onDragEnd={() => { requestAnimationFrame(() => { isDragging.current = false; }); }}
+                  onDragEnd={() => { onAlbumsReorderEnd?.(); requestAnimationFrame(() => { isDragging.current = false; }); }}
                   className={canReorder ? 'cursor-grab active:cursor-grabbing' : ''}
                 >
                   {canReorder ? (
@@ -167,6 +204,7 @@ export default function SectionHeader({
                     <Link
                       href={`/${categorySlug}/${album.id}`}
                       onClick={() => onAlbumChange(album.id)}
+                      draggable={false}
                       className={commonClass}
                     >
                       {displayName}

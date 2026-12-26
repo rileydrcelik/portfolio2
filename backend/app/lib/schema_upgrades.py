@@ -22,6 +22,7 @@ STATEMENTS = [
     "ALTER TABLE posts ADD COLUMN IF NOT EXISTS instagram_location_name VARCHAR(255)",
     "ALTER TABLE posts ADD COLUMN IF NOT EXISTS instagram_user_tags TEXT[] NOT NULL DEFAULT '{}'",
     "ALTER TABLE posts ADD COLUMN IF NOT EXISTS instagram_photo_tags JSONB NOT NULL DEFAULT '{}'",
+    "CREATE TABLE IF NOT EXISTS album_orders (category VARCHAR(50) PRIMARY KEY, albums JSON NOT NULL, updated_at TIMESTAMP DEFAULT now())",
 ]
 
 
