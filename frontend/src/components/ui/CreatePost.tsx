@@ -59,8 +59,7 @@ export default function CreatePost() {
         <>
           <div className="fixed top-4 right-4 md:top-auto md:bottom-6 md:right-6 z-50">
             <motion.button
-              className="w-10 h-10 md:w-14 md:h-14 rounded-xl md:rounded-2xl flex items-center justify-center shadow-lg text-white backdrop-blur-sm"
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.175)' }}
+              className="w-10 h-10 md:w-14 md:h-14 rounded-xl md:rounded-2xl flex items-center justify-center floating-glass text-white/70 hover:text-white transition-colors"
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => setIsModalOpen(true)}

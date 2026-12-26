@@ -42,13 +42,12 @@ export default function ScrollToTop() {
   return (
     <AnimatePresence>
       {isVisible && (
-        <div className={`fixed bottom-20 right-4 md:right-6 z-40 ${hasCreateButton ? 'md:bottom-24' : 'md:bottom-6'}`}>
+        <div className={`fixed bottom-24 right-4 md:right-6 z-40 ${hasCreateButton ? 'md:bottom-24' : 'md:bottom-6'}`}>
           <motion.button
             type="button"
             aria-label="Scroll to top"
             title="Scroll to top"
-            className="w-10 h-10 md:w-14 md:h-14 rounded-xl md:rounded-2xl flex items-center justify-center shadow-lg text-white backdrop-blur-sm"
-            style={{ backgroundColor: 'rgba(255, 255, 255, 0.175)' }}
+            className="w-14 h-14 rounded-2xl rounded-tl-[2.5rem] md:rounded-tl-2xl flex items-center justify-center floating-glass text-white/70 hover:text-white transition-colors"
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.95 }}
             onClick={scrollToTop}
@@ -57,7 +56,7 @@ export default function ScrollToTop() {
             exit={{ opacity: 0, scale: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <ArrowUpIcon className="w-5 h-5 md:w-6 md:h-6" />
+            <ArrowUpIcon className="w-6 h-6" />
           </motion.button>
         </div>
       )}

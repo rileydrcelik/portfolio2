@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { AnimatePresence } from 'framer-motion';
 import SideBar from './SideBar';
 import ContentWrapper from './ContentWrapper';
 
@@ -13,53 +14,40 @@ export default function LayoutClient({ children }: LayoutClientProps) {
   const pathname = usePathname();
   const isHomePage = pathname === '/';
 
+  // Feeds run underneath the floating sidebar. These pages are forms and text,
+  // so they keep clear of it.
+  const clearSidebar = ['/login', '/admin', '/shop/success'].includes(pathname);
+
   // Initialize based on page type - hide on home page initially
   const [showSidebar, setShowSidebar] = useState(!isHomePage);
 
   useEffect(() => {
-    // Don't adjust on non-home pages - always show sidebar
-    if (!isHomePage) {
-      setShowSidebar(true);
-      return;
-    }
+    let frame = 0;
 
-    let ticking = false;
-
+    const update = () => {
+      frame = 0;
+      // On the home page, wait until the splash is 80% gone.
+      setShowSidebar(!isHomePage || window.scrollY >= window.innerHeight * 0.8);
+    };
     const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          // Show sidebar after scrolling past 80% of splash (earlier appearance)
-          const showThreshold = window.innerHeight * 0.8;
-          setShowSidebar(window.scrollY >= showThreshold);
-          ticking = false;
-        });
-        ticking = true;
-      }
+      if (!frame) frame = window.requestAnimationFrame(update);
     };
 
-    // Check initial position on home page immediately
-    const checkInitial = () => {
-      const showThreshold = window.innerHeight * 0.8;
-      setShowSidebar(window.scrollY >= showThreshold);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.cancelAnimationFrame(frame);
     };
-    checkInitial();
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
   }, [isHomePage]);
 
   return (
-    <div className="min-h-screen bg-black flex flex-col md:flex-row">
-      {/* Sidebar - Bottom on mobile, Left on desktop */}
-      <div className="fixed bottom-0 left-0 right-0 z-50 md:relative md:w-16 md:flex-shrink-0">
-        <div className="h-full w-full md:sticky md:top-0 md:h-screen">
-          {showSidebar && <SideBar />}
-        </div>
-      </div>
+    <div className="min-h-screen bg-black">
+      <AnimatePresence>{showSidebar && <SideBar fade={!clearSidebar} />}</AnimatePresence>
 
       {/* Content */}
       <ContentWrapper>
-        <div className="mb-20 md:mb-0">
+        <div className={`pb-24 md:pb-0 ${clearSidebar ? 'md:pl-24' : ''}`}>
           {children}
         </div>
       </ContentWrapper>

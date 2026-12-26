@@ -7,7 +7,7 @@ interface ContentWrapperProps {
 
 export default function ContentWrapper({ children }: ContentWrapperProps) {
   return (
-    <div className="flex-1 min-w-0">
+    <div>
       {/* Persistent Create Post Button - always visible */}
       <CreatePost />
       <ScrollToTop />
