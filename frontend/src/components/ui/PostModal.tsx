@@ -21,7 +21,7 @@ import { getAvailableNotes, embedNote, embedNowPlaying, type AvailableNote, crea
 import MarkdownEditor from './MarkdownEditor';
 import { useAuth } from '@/providers/AuthProvider';
 import ShopListingFields, { shopListingError, shopListingPayload, type ShopListingValue } from '@/components/ecommerce/ShopListingFields';
-import InstagramDetailsFields, { instagramDetailsPayload, instagramDetailsValue, type InstagramDetailsValue } from './InstagramDetailsFields';
+import InstagramDetailsFields, { instagramDetailsPayload, instagramDetailsValue, withAlbumHashtags, type InstagramDetailsValue } from './InstagramDetailsFields';
 
 // Identifies a photo in the group for as long as the form is open, whatever its position.
 const photoKey = (file: File) => `${file.name}-${file.size}`;
@@ -187,7 +187,9 @@ export default function PostModal({ isOpen, onClose, defaultSubject = '', defaul
   const canPostToInstagram = selectedSubject === 'photo';
   const [postToInstagram, setPostToInstagram] = useState(true);
   const willPostToInstagram = canPostToInstagram && mirrorToAiko && postToInstagram;
-  const [instagramDetails, setInstagramDetails] = useState<InstagramDetailsValue>(() => instagramDetailsValue());
+  const [instagramDetails, setInstagramDetails] = useState<InstagramDetailsValue>(
+    () => instagramDetailsValue(null, defaultAlbum ? [defaultAlbum] : [])
+  );
   const [articleContent, setArticleContent] = useState('');
   const [isArticleImageUploading, setIsArticleImageUploading] = useState(false);
   const [splashImageFile, setSplashImageFile] = useState<File | null>(null);
@@ -236,7 +238,12 @@ export default function PostModal({ isOpen, onClose, defaultSubject = '', defaul
     }
   }, [selectedSubject]);
 
+  /** Keeps the Instagram hashtags in step with the albums picked. */
+  const tagAlbums = (change: { add?: string[]; remove?: string[] }) =>
+    setInstagramDetails(prev => withAlbumHashtags(prev, change));
+
   const handleSubjectSelect = (subjectId: string) => {
+    tagAlbums({ remove: [selectedAlbum, ...crossPostAlbums] });
     setSelectedSubject(subjectId);
     setSelectedAlbum(''); // Reset album selection
     setCrossPostAlbums([]);
@@ -291,6 +298,7 @@ export default function PostModal({ isOpen, onClose, defaultSubject = '', defaul
         setAlbumNames([...albumNames, albumSlug].sort());
       }
       setSelectedAlbum(albumSlug);
+      tagAlbums({ remove: [selectedAlbum], add: [albumSlug] });
       setShowCreateAlbum(false);
       setNewAlbumName('');
     } catch (err) {
@@ -300,6 +308,7 @@ export default function PostModal({ isOpen, onClose, defaultSubject = '', defaul
         setAlbumNames([...albumNames, albumSlug].sort());
       }
       setSelectedAlbum(albumSlug);
+      tagAlbums({ remove: [selectedAlbum], add: [albumSlug] });
       setShowCreateAlbum(false);
       setNewAlbumName('');
     } finally {
@@ -1169,6 +1178,7 @@ export default function PostModal({ isOpen, onClose, defaultSubject = '', defaul
                               onClick={() => {
                                 const isCurrentPrimary = selectedAlbum === albumSlug;
                                 const isCrossPost = crossPostAlbums.includes(albumSlug);
+                                tagAlbums(isSelected ? { remove: [albumSlug] } : { add: [albumSlug] });
                                 if (isCurrentPrimary) {
                                   const [newPrimary, ...rest] = crossPostAlbums;
                                   setSelectedAlbum(newPrimary || '');
