@@ -181,6 +181,15 @@ export async function getPosts(params?: {
   return response.json();
 }
 
+/** The lines the splash picks from to show under the site title, kept in a w_notes note. */
+export async function getSplashText(): Promise<string[]> {
+  const response = await fetch(`${API_URL}/api/splash/text`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch splash text');
+  }
+  return (await response.json()).lines;
+}
+
 /** A section's album order as set by the admin; null when none is saved. */
 export async function getAlbumOrder(category: string): Promise<string[] | null> {
   const response = await fetch(`${API_URL}/api/albums/order/${encodeURIComponent(category)}`);

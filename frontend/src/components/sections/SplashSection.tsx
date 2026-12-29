@@ -1,24 +1,85 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
 import { ChevronDownIcon, HomeIcon, PaintBrushIcon, CameraIcon, MusicalNoteIcon, CodeBracketIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Tooltip } from '@chakra-ui/react';
 import GlassTooltipLabel from '@/components/ui/GlassTooltipLabel';
-import { getPosts, Post } from '@/lib/api';
+import { getPosts, getSplashText, Post } from '@/lib/api';
+import { pick } from '@/lib/pick';
 import { HERO_TONE_STYLES } from '@/lib/useHeroTone';
+
+const SITE_TITLE = 'riley drcelik';
+const MAX_SLIDES = 20;
+
+const SLIDES_CACHE_KEY = 'splash_slides';
+const LINES_CACHE_KEY = 'splash_lines';
+const LAST_SLIDE_KEY = 'splash_last_slide';
+const LAST_LINE_KEY = 'splash_last_line';
+
+interface Slide {
+  id: string;
+  url: string;
+  alt: string;
+  link: string | null;
+}
+
+const isHttpUrl = (value: string) => {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** The slide for a featured post; null when it has no image. */
+const toSlide = (post: Post): Slide | null => {
+  // For text posts content_url holds the text itself, which isn't a URL.
+  const candidates = [post.splash_image_url, post.content_url, post.thumbnail_url]
+    .map((value) => value?.trim() ?? '')
+    .filter((value) => !/\s/.test(value) && isHttpUrl(value));
+  if (!candidates.length) return null;
+
+  // Old uploads are raw PNGs of 20 MB and up; newer ones are compressed WebP.
+  // Skip a PNG when the post has anything lighter.
+  const url = candidates.find((value) => !/\.png$/i.test(value)) ?? candidates[0];
+  const link = post.slug && post.category && post.album
+    ? `/${[post.category, post.album, post.slug].map(encodeURIComponent).join('/')}`
+    : null;
+  return { id: post.id, url, alt: post.title || 'Splash', link };
+};
+
+const slideKey = (slide: Slide) => slide.url;
+const lineKey = (line: string) => line;
+
+const readCache = <T,>(key: string): T[] => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeCache = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage full or blocked; the splash just loads from the network.
+  }
+};
 
 export default function SplashSection() {
   const [scrollY, setScrollY] = useState(0);
   const [windowHeight, setWindowHeight] = useState(0);
   const [titleVisible, setTitleVisible] = useState(false);
-  const [featuredPost, setFeaturedPost] = useState<Post | null>(null);
-  const [isLoadingPost, setIsLoadingPost] = useState(true);
-  const [imageLoaded, setImageLoaded] = useState(false);
+  // Picked at random on each load.
+  const [slide, setSlide] = useState<Slide | null>(null);
+  const [line, setLine] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const splashRef = useRef<HTMLDivElement | null>(null);
-  const titleBlockRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setWindowHeight(window.innerHeight);
@@ -44,92 +105,39 @@ export default function SplashSection() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  // Pick from the cached images and text at once, then refresh both lists.
   useEffect(() => {
-    const fetchFeatured = async () => {
-      try {
-        // 1. Check cache first for instant load
-        const cached = localStorage.getItem('splash_featured_post');
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            setFeaturedPost(parsed);
-            setIsLoadingPost(false); // Show cached content immediately
-          } catch (e) {
-            console.error('[SplashSection] Failed to parse cached post:', e);
-          }
-        }
+    const lastSlide = readCache<string>(LAST_SLIDE_KEY)[0] ?? null;
+    const lastLine = readCache<string>(LAST_LINE_KEY)[0] ?? null;
+    const showSlides = (fresh: Slide[]) => setSlide((current) => pick(fresh, current, lastSlide, slideKey));
+    const showLines = (fresh: string[]) => setLine((current) => pick(fresh, current, lastLine, lineKey));
 
-        // 2. Fetch fresh data in background
-        const posts = await getPosts({ is_major: true, limit: 1 });
+    showSlides(readCache<Slide>(SLIDES_CACHE_KEY));
+    showLines(readCache<string>(LINES_CACHE_KEY));
 
-        if (posts.length > 0) {
-          const newPost = posts[0];
-          setFeaturedPost(newPost);
-          // Update cache
-          localStorage.setItem('splash_featured_post', JSON.stringify(newPost));
-        } else {
-          // Nothing is featured any more; don't keep showing a stale cached post
-          localStorage.removeItem('splash_featured_post');
-          setFeaturedPost(null);
-        }
-      } catch (error) {
-        console.error('[SplashSection] Failed to fetch featured post:', error);
-        // Keep showing cached version if available, otherwise null
-        if (!localStorage.getItem('splash_featured_post')) {
-          setFeaturedPost(null);
-        }
-      } finally {
-        setIsLoadingPost(false);
-      }
-    };
+    getPosts({ is_major: true, limit: MAX_SLIDES })
+      .then((posts) => {
+        const fresh = posts.map(toSlide).filter((slide): slide is Slide => slide !== null);
+        showSlides(fresh);
+        writeCache(SLIDES_CACHE_KEY, fresh);
+      })
+      .catch((error) => console.error('[SplashSection] Failed to fetch featured posts:', error));
 
-    fetchFeatured();
+    getSplashText()
+      .then((fresh) => {
+        showLines(fresh);
+        writeCache(LINES_CACHE_KEY, fresh);
+      })
+      .catch((error) => console.error('[SplashSection] Failed to fetch splash text:', error));
   }, []);
 
-  const featuredImageUrl = useMemo(() => {
-    if (!featuredPost) return null;
-    const content = featuredPost.content_url?.trim() ?? '';
-    const thumb = featuredPost.thumbnail_url?.trim() ?? '';
-    const splash = featuredPost.splash_image_url?.trim() ?? '';
-
-    const looksLikeMarkdown = content.includes('\n') || content.includes('#') || content.includes('![');
-    const isValidUrl = (value: string) => {
-      if (!value) return false;
-      try {
-        const parsed = new URL(value);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-      } catch (err) {
-        return false;
-      }
-    };
-
-    if (isValidUrl(splash)) {
-      return splash;
-    }
-
-    if (!looksLikeMarkdown && isValidUrl(content)) {
-      return content;
-    }
-
-    if (isValidUrl(thumb)) {
-      return thumb;
-    }
-
-    return null;
-  }, [featuredPost]);
-
-  const postLink = useMemo(() => {
-    if (!featuredPost?.slug || !featuredPost?.category || !featuredPost?.album) return null;
-    return `/${encodeURIComponent(featuredPost.category)}/${encodeURIComponent(featuredPost.album)}/${encodeURIComponent(featuredPost.slug)}`;
-  }, [featuredPost]);
-
-  // No title while the featured post is loading; the site name if none is featured.
-  const splashTitle = featuredPost?.title || (isLoadingPost ? '' : 'Riley Drcelik');
-  const splashDescription = featuredPost?.description?.trim() ?? '';
-
+  // Remember what was shown, so the next load shows something else.
   useEffect(() => {
-    setImageLoaded(false);
-  }, [featuredImageUrl]);
+    if (slide) writeCache(LAST_SLIDE_KEY, [slideKey(slide)]);
+  }, [slide]);
+  useEffect(() => {
+    if (line) writeCache(LAST_LINE_KEY, [lineKey(line)]);
+  }, [line]);
 
   // Always white. useHeroTone can sample the image and flip to dark text, but
   // that is switched off for now.
@@ -171,16 +179,12 @@ export default function SplashSection() {
     });
   };
 
-  // Fallback: If image url is set but loaded state is stuck false for too long, force it.
-  // This handles cases where onLoadingComplete might have missed or race conditions.
+  // Reveal a slow image while it is still downloading, not only once it's done.
   useEffect(() => {
-    if (featuredImageUrl && !imageLoaded) {
-      const timer = setTimeout(() => {
-        setImageLoaded(true);
-      }, 150); // Short timeout to prevent long blank screen
-      return () => clearTimeout(timer);
-    }
-  }, [featuredImageUrl, imageLoaded]);
+    if (!slide) return;
+    const timer = setTimeout(() => setLoadedUrl(slide.url), 150);
+    return () => clearTimeout(timer);
+  }, [slide]);
 
   // Last Updated Date logic
   const [lastUpdated, setLastUpdated] = useState<string>('');
@@ -215,6 +219,42 @@ export default function SplashSection() {
 
     fetchLastUpdated();
   }, []);
+
+  const image = slide && (
+    <Image
+      src={slide.url}
+      alt={slide.alt}
+      fill
+      className="object-cover select-none"
+      priority
+      quality={90}
+      draggable={false}
+      onLoad={() => setLoadedUrl(slide.url)}
+    />
+  );
+
+  const heading = (
+    <>
+      <h1 className={`text-5xl sm:text-6xl md:text-8xl font-serif mb-1 select-none leading-tight transition-all duration-300 ${toneStyles.title} ${toneStyles.titleHover}`}>
+        {SITE_TITLE}
+      </h1>
+      {/* One line tall whatever the text, so the title never shifts. Longer
+          text wraps and hangs below. */}
+      <div className="relative h-7 md:h-8">
+        {line && (
+          <motion.p
+            key={line}
+            className={`absolute left-0 top-0 w-max max-w-[min(56rem,calc(100vw-2rem))] text-xl md:text-2xl font-serif select-none ${toneStyles.description} ${toneStyles.descriptionHover}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, ease: 'easeInOut' }}
+          >
+            {line}
+          </motion.p>
+        )}
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -360,42 +400,17 @@ export default function SplashSection() {
           }}
         >
           <div className="absolute inset-0 bg-black" />
-          {featuredImageUrl && (
+          {slide && (
             <motion.div
+              key={slide.url}
               className="absolute inset-0 pointer-events-auto"
               initial={{ opacity: 0 }}
-              animate={{ opacity: imageLoaded ? 1 : 0 }}
+              animate={{ opacity: loadedUrl === slide.url ? 1 : 0 }}
               transition={{ duration: 0.6, ease: 'easeOut' }}
             >
-              {postLink ? (
-                <Link href={postLink} className="block relative w-full h-full cursor-pointer">
-                  <Image
-                    src={featuredImageUrl}
-                    alt={featuredPost?.title ?? 'Splash'}
-                    fill
-                    className="object-cover select-none"
-                    priority
-                    quality={90}
-                    draggable={false}
-                    onLoadingComplete={() => {
-                      setImageLoaded(true);
-                    }}
-                  />
-                </Link>
-              ) : (
-                <Image
-                  src={featuredImageUrl}
-                  alt={featuredPost?.title ?? 'Splash'}
-                  fill
-                  className="object-cover select-none"
-                  priority
-                  quality={90}
-                  draggable={false}
-                  onLoadingComplete={() => {
-                    setImageLoaded(true);
-                  }}
-                />
-              )}
+              {slide.link ? (
+                <Link href={slide.link} className="block relative w-full h-full cursor-pointer">{image}</Link>
+              ) : image}
             </motion.div>
           )}
 
@@ -412,7 +427,6 @@ export default function SplashSection() {
         {/* Content Overlay - Title positioned to break the sidebar */}
         <div className="absolute left-0 top-1/2 transform -translate-y-1/2 z-50 px-4 pointer-events-auto">
           <div
-            ref={titleBlockRef}
             className="max-w-4xl"
             style={{
               opacity: titleOpacity,
@@ -420,29 +434,9 @@ export default function SplashSection() {
               willChange: 'opacity'
             }}
           >
-            {postLink ? (
-              <Link href={postLink} className="block group">
-                <h1 className={`text-5xl sm:text-6xl md:text-8xl font-serif mb-1 select-none leading-tight transition-all duration-300 ${toneStyles.title} ${toneStyles.titleHover}`}>
-                  {splashTitle}
-                </h1>
-                {splashDescription && (
-                  <p className={`text-xl md:text-2xl font-serif select-none transition-all duration-300 ${toneStyles.description} ${toneStyles.descriptionHover}`}>
-                    {splashDescription}
-                  </p>
-                )}
-              </Link>
-            ) : (
-              <>
-                <h1 className={`text-5xl sm:text-6xl md:text-8xl font-serif mb-1 select-none leading-tight transition-all duration-300 ${toneStyles.title}`}>
-                  {splashTitle}
-                </h1>
-                {splashDescription && (
-                  <p className={`text-xl md:text-2xl font-serif select-none transition-all duration-300 ${toneStyles.description}`}>
-                    {splashDescription}
-                  </p>
-                )}
-              </>
-            )}
+            {slide?.link ? (
+              <Link href={slide.link} className="block group">{heading}</Link>
+            ) : heading}
           </div>
         </div>
 

@@ -16,7 +16,7 @@ projects, bio, notes), a shop, and a live now-playing card.
 
 ## Backend layout (`backend/app/`)
 
-- `routes/`: `posts`, `albums`, `upload`, `notes_ingest`, `presence`, `live`,
+- `routes/`: `posts`, `albums`, `upload`, `notes_ingest`, `splash`, `presence`, `live`,
   `shop` (Stripe + Printify), `shop_meetup` (in-person sales and offers).
 - `lib/`: integrations and pure logic. `feed_order`, `presence_state` and
   `live_relay` are kept free of FastAPI so they can be tested alone.

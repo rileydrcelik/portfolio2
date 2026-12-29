@@ -194,7 +194,7 @@ W_NOTES_BASE = os.getenv("W_NOTES_API_BASE", "")
 _TIMEOUT = httpx.Timeout(10.0)
 
 
-def _w_notes_client() -> httpx.AsyncClient:
+def w_notes_client() -> httpx.AsyncClient:
     """Client pointed at the w_notes read API, or 503 if it isn't configured."""
     secret = os.getenv("NOTES_INGEST_SECRET", "")
     if not W_NOTES_BASE or not secret:
@@ -222,7 +222,7 @@ class EmbedRequest(BaseModel):
 @router.get("/available")
 async def list_available_notes(current_user=Depends(verify_firebase_token)):
     """The note picker's list, proxied from w_notes."""
-    async with _w_notes_client() as client:
+    async with w_notes_client() as client:
         try:
             response = await client.get("/embed/notes")
             response.raise_for_status()
@@ -244,7 +244,7 @@ async def embed_note(
     only ever refreshes one. The body is fetched server-side and sanitized here,
     on arrival, before it is stored.
     """
-    async with _w_notes_client() as client:
+    async with w_notes_client() as client:
         try:
             response = await client.get(f"/embed/notes/{payload.note_id}")
             if response.status_code == 404:
