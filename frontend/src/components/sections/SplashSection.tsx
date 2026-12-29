@@ -22,6 +22,8 @@ const LAST_LINE_KEY = 'splash_last_line';
 interface Slide {
   id: string;
   url: string;
+  /** Small version to show until `url` loads, for images that are slow to. */
+  preview: string | null;
   alt: string;
   link: string | null;
 }
@@ -42,16 +44,19 @@ const toSlide = (post: Post): Slide | null => {
     .filter((value) => !/\s/.test(value) && isHttpUrl(value));
   if (!candidates.length) return null;
 
-  // Old uploads are raw PNGs of 20 MB and up; newer ones are compressed WebP.
-  // Skip a PNG when the post has anything lighter.
-  const url = candidates.find((value) => !/\.png$/i.test(value)) ?? candidates[0];
+  // Old uploads are raw PNGs of 20 MB and up, so those go through a route that
+  // shrinks them. Newer ones are already compressed.
+  const original = candidates[0];
+  const isRaw = /\.png$/i.test(original);
+  const url = isRaw ? `/api/splash-image?url=${encodeURIComponent(original)}` : original;
+  const preview = (isRaw && candidates.find((value) => !/\.png$/i.test(value))) || null;
   const link = post.slug && post.category && post.album
     ? `/${[post.category, post.album, post.slug].map(encodeURIComponent).join('/')}`
     : null;
-  return { id: post.id, url, alt: post.title || 'Splash', link };
+  return { id: post.id, url, preview, alt: post.title || 'Splash', link };
 };
 
-const slideKey = (slide: Slide) => slide.url;
+const slideKey = (slide: Slide) => slide.id;
 const lineKey = (line: string) => line;
 
 const readCache = <T,>(key: string): T[] => {
@@ -221,16 +226,26 @@ export default function SplashSection() {
   }, []);
 
   const image = slide && (
-    <Image
-      src={slide.url}
-      alt={slide.alt}
-      fill
-      className="object-cover select-none"
-      priority
-      quality={90}
-      draggable={false}
-      onLoad={() => setLoadedUrl(slide.url)}
-    />
+    <>
+      {slide.preview && (
+        <Image src={slide.preview} alt={slide.alt} fill className="object-cover select-none" priority draggable={false} />
+      )}
+      <Image
+        src={slide.url}
+        // The preview already carries the alt text.
+        alt={slide.preview ? '' : slide.alt}
+        fill
+        className="object-cover select-none"
+        priority
+        quality={90}
+        draggable={false}
+        onLoad={() => setLoadedUrl(slide.url)}
+        onError={(event) => {
+          // Leave the preview showing, without a broken-image icon over it.
+          if (slide.preview) event.currentTarget.style.visibility = 'hidden';
+        }}
+      />
+    </>
   );
 
   const heading = (
